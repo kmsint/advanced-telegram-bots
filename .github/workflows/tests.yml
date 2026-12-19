@@ -46,3 +46,59 @@ jobs:
         env:
           BOT_CONFIG_FILE: ${{ runner.temp }}/settings.yml
         run: uv run --locked pytest tests -W error
+
+  # 08_Databases has no tests: every bot module must import, and migrations must apply to a live Postgres.
+  databases:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - 08_Databases/01-sqlalchemy-core
+          - 08_Databases/02-sqlalchemy-orm
+          - 08_Databases/03-alembic/before_alembic
+          - 08_Databases/03-alembic/first_migration
+          - 08_Databases/03-alembic/migration_with_extra_steps
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U user -d db"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2  # no floating major tag for this action
+      - name: Bot config
+        run: |
+          cat > "$RUNNER_TEMP/config.yml" <<'YAML'
+          bot:
+            token: "42:TEST"
+            admin_id: 1
+          db:
+            dsn: "postgresql+psycopg://user:password@127.0.0.1:5432/db"
+            is_echo: false
+          YAML
+      - name: Import every bot module
+        env:
+          BOT_CONFIG: ${{ runner.temp }}/config.yml
+        # bot/__main__.py starts polling on import, so it is skipped; migrations are checked below.
+        run: >-
+          uv run --locked python -W error -c "import importlib, pkgutil;
+          [importlib.import_module(m.name) for m in pkgutil.walk_packages(['bot'], 'bot.')
+          if m.name != 'bot.__main__' and '.migrations' not in m.name]"
+      - name: Apply migrations
+        if: hashFiles(format('{0}/alembic.ini', matrix.project)) != ''
+        env:
+          BOT_CONFIG: ${{ runner.temp }}/config.yml
+        run: uv run --locked python -W error -m alembic upgrade head

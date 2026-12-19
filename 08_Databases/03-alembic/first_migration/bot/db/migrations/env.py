@@ -27,7 +27,8 @@ target_metadata = Base.metadata
 db_config: DbConfig = get_config(DbConfig, "db")
 config.set_main_option(
     'sqlalchemy.url',
-    str(db_config.dsn),
+    # % в DSN (спецсимволы пароля) configparser принял бы за подстановку, поэтому удваиваем
+    str(db_config.dsn).replace('%', '%%'),
 )
 
 
