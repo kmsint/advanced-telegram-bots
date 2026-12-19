@@ -1,0 +1,18 @@
+[project]
+name = "testing-handlers"
+version = "0.1.0"
+description = "Testing aiogram handlers"
+requires-python = ">=3.13"
+dependencies = [
+    "aiogram~=3.34",
+    "pyyaml~=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest~=9.2",
+    "pytest-asyncio~=1.5",
+]
+
+[tool.uv]
+package = false
