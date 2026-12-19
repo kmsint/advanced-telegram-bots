@@ -27,9 +27,7 @@ async def main():
 
     # Создание таблиц
     async with engine.begin() as connection:
-        # Если ловите ошибку "таблица уже существует",
-        # раскомментируйте следующую строку:
-        # await connection.run_sync(Base.metadata.drop_all)
+        # create_all создаёт только недостающие таблицы, поэтому повторный запуск не падает
         await connection.run_sync(Base.metadata.create_all)
 
     bot_config = get_config(BotConfig, "bot")

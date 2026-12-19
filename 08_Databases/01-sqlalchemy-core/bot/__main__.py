@@ -26,9 +26,7 @@ async def main():
 
     # Создание таблиц
     async with engine.begin() as conn:
-        # Если ловите ошибку "таблица уже существует",
-        # раскомментируйте следующую строку:
-        # await conn.run_sync(metadata.drop_all)
+        # create_all создаёт только недостающие таблицы, поэтому повторный запуск не падает
         await conn.run_sync(metadata.create_all)
 
     dp = Dispatcher(db_engine=engine)
