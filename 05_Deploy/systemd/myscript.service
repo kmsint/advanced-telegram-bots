@@ -1,0 +1,5 @@
+[Unit]
+Description=My Script
+[Service]
+ExecStart=/home/user/mysuperbot/.venv/bin/python script.py
+WorkingDirectory=/home/user/mysuperbot

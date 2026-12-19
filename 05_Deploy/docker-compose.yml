@@ -1,0 +1,30 @@
+name: "sample-bot-with-redis"
+services:
+    bot:
+        image: "mysuperbot:latest"
+        # Собрать образ из Dockerfile рядом, если его ещё нет
+        build: .
+        restart: "unless-stopped"
+        # BOT_TOKEN лежит в .env (см. .env.example), чтобы не попасть в git
+        env_file: ".env"
+        environment:
+            - REDIS_DSN=redis://redis_fsm
+        # Бот запускается, только когда Redis ответил на healthcheck
+        depends_on:
+            redis_fsm:
+                condition: service_healthy
+
+    redis_fsm:
+        image: "redis:8.12"
+        restart: "unless-stopped"
+        volumes:
+            # Подменяем файл конфигурации внутри контейнера на свой
+            - "./redis/redis.conf:/usr/local/etc/redis/redis.conf"
+            # Примонтируем внутрь контейнера наш каталог в расположение /data
+            - "./redis/data:/data"
+        command: "redis-server /usr/local/etc/redis/redis.conf"
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
