@@ -1,0 +1,19 @@
+[project]
+name = "testing-dialogs"
+version = "0.1.0"
+description = "Testing aiogram-dialog dialogs"
+requires-python = ">=3.13"
+dependencies = [
+    "aiogram~=3.34",
+    "aiogram-dialog~=2.6",
+    "pyyaml~=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest~=9.2",
+    "pytest-asyncio~=1.5",
+]
+
+[tool.uv]
+package = false
