@@ -1,0 +1,16 @@
+[Unit]
+Description=My Super Bot
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/mysuperbot
+ExecStart=/home/user/mysuperbot/.venv/bin/python -m bot
+EnvironmentFile=/etc/mysuperbot.env
+User=user
+Group=user
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

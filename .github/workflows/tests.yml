@@ -16,6 +16,7 @@ jobs:
           - 04_Testing/03_Testing_FSM
           - 04_Testing/04_Testing_DB
           - 04_Testing/05_Testing_dialogs
+          - 05_Deploy
     services:
       # Only 04_Testing_DB uses it; the other projects ignore it.
       postgres:
@@ -103,3 +104,20 @@ jobs:
         env:
           BOT_CONFIG: ${{ runner.temp }}/config.yml
         run: uv run --locked python -W error -m alembic upgrade head
+
+  # 05_Deploy: the image builds, the compose file is valid, and the course workflow example passes actionlint.
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 05_Deploy
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t mysuperbot:ci .
+      - name: Compose file
+        run: |
+          echo "BOT_TOKEN=42:TEST" >> .env
+          docker compose config --quiet
+      - name: Lint the workflow example
+        run: docker run --rm -v "$PWD/ci:/repo" -w /repo rhysd/actionlint:1.7.12 -color automation.yml
