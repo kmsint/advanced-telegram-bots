@@ -1,4 +1,3 @@
-import asyncio
 from pathlib import Path
 
 import pytest
@@ -10,6 +9,7 @@ from alembic.config import Config as AlembicConfig
 from bot.config_reader import parse_settings, Settings
 from bot.handlers import get_routers
 from bot.middlewares import DbSessionMiddleware
+from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from tests.mocked_aiogram import MockedBot, MockedSession
 
@@ -44,7 +44,9 @@ def alembic_config(settings: Settings) -> AlembicConfig:
 # Фикстура для получения асинхронного "движка" для работы с СУБД
 @pytest.fixture(scope="session")
 def engine(settings):
-    engine = create_async_engine(str(settings.db_url))
+    # Без пула: у каждого теста свой цикл событий, а соединение из пула
+    # пережило бы цикл, в котором его открыли
+    engine = create_async_engine(str(settings.db_url), poolclass=NullPool)
     yield engine
     engine.sync_engine.dispose()
 
@@ -62,7 +64,8 @@ def dp(engine) -> Dispatcher:
 
 # Фикстура, которая в каждом модуле применяет миграции
 # А после завершения тестов в модуле откатывает базу к нулевому состоянию (без данных)
-@pytest_asyncio.fixture(scope="module")
+# Фикстура синхронная (alembic сам запускает свой цикл событий), поэтому это обычный pytest.fixture
+@pytest.fixture(scope="module")
 def create(engine, alembic_config: AlembicConfig):
     upgrade(alembic_config, "head")
     yield engine
@@ -74,14 +77,3 @@ def create(engine, alembic_config: AlembicConfig):
 async def session(engine, create):
     async with AsyncSession(engine) as s:
         yield s
-
-
-# Если pytest ругается на event loop, раскомментируйте эту фикстуру
-# @pytest.fixture(scope="session")
-# def event_loop():
-#     try:
-#         return asyncio.get_running_loop()
-#     except RuntimeError:
-#         loop = asyncio.new_event_loop()
-#         asyncio.set_event_loop(loop)
-#         return loop
