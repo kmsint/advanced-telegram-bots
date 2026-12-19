@@ -15,6 +15,7 @@ jobs:
           - 04_Testing/02_Testing_handlers
           - 04_Testing/03_Testing_FSM
           - 04_Testing/04_Testing_DB
+          - 04_Testing/05_Testing_dialogs
     services:
       # Only 04_Testing_DB uses it; the other projects ignore it.
       postgres:
