@@ -1,0 +1,14 @@
+[project]
+name = "sqlalchemy-core"
+version = "0.1.0"
+description = "SQLAlchemy Core in an aiogram bot"
+requires-python = ">=3.13"
+dependencies = [
+    "aiogram~=3.34",
+    "psycopg[binary]~=3.3",
+    "pyyaml~=6.0",
+    "sqlalchemy[asyncio]~=2.1",
+]
+
+[tool.uv]
+package = false
