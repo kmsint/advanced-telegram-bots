@@ -41,3 +41,11 @@ def test_png_with_transparency_is_accepted():
 def test_not_an_image_raises():
     with pytest.raises(OSError):
         put_watermark(b'definitely not a photo', 'Hi')
+
+
+@pytest.mark.parametrize('size', [(10_001, 100), (12_000, 12_000), (15_000, 15_000)])
+def test_too_large_photo_raises_value_error(size):
+    # (15000, 15000) is a ~27 KB PNG that Pillow itself refuses to open (DecompressionBombError);
+    # the worker reports ValueError to the user and must not retry it
+    with pytest.raises(ValueError, match='too large'):
+        put_watermark(make_photo(*size, mode='1'), 'Hi')
