@@ -1,4 +1,5 @@
-from uuid import uuid4
+from datetime import datetime
+from uuid import UUID as PyUUID, uuid4
 
 from sqlalchemy import ForeignKey
 from sqlalchemy.dialects.postgresql import TIMESTAMP, TEXT, BIGINT, UUID
@@ -27,7 +28,7 @@ class RegisteredUser(Base):
         BIGINT,
         primary_key=True
     )
-    registered_at: Mapped[int] = mapped_column(
+    registered_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
         nullable=False,
         server_default=utcnow()
@@ -41,7 +42,7 @@ class RegisteredUser(Base):
 class Order(Base):
     __tablename__ = "orders"
 
-    order_id: Mapped[UUID] = mapped_column(
+    order_id: Mapped[PyUUID] = mapped_column(
         UUID(as_uuid=True),
         primary_key=True,
         default=uuid4
@@ -49,7 +50,7 @@ class Order(Base):
     telegram_id: Mapped[int] = mapped_column(
         ForeignKey("registeredusers.telegram_id")
     )
-    created_at: Mapped[int] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
         nullable=False,
         server_default=utcnow()

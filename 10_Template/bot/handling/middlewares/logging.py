@@ -19,6 +19,10 @@ class LoggingMiddleware(BaseMiddleware):
         data: dict[str, Any],
     ) -> Any:
         user: User | None = data.get('event_from_user')
+        # Cleared here, not after the handler: aiogram logs "Update id=… is handled" after the
+        # outer middlewares return, and that line should still carry update_id and user_id.
+        # Each update runs in its own task (handle_as_tasks), so the fields do not leak.
+        structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(
             update_id=event.update_id if isinstance(event, Update) else None,
             user_id=user.id if user else None,
@@ -32,5 +36,3 @@ class LoggingMiddleware(BaseMiddleware):
         else:
             logger.info('Update handled', duration_ms=round((time.perf_counter() - started) * 1000))
             return result
-        finally:
-            structlog.contextvars.clear_contextvars()
