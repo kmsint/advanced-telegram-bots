@@ -1,4 +1,5 @@
 import io
+import warnings
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -10,7 +11,15 @@ MAX_SIDE = 10_000
 
 def put_watermark(photo: bytes, text: str, font_path: str = FONT_PATH) -> bytes:
     """Draws the text in the middle of the photo and returns a JPEG."""
-    image = Image.open(io.BytesIO(photo))
+    # A small file can describe a huge image. Pillow warns about images over ~89 megapixels
+    # and refuses those over ~179 while opening, before the MAX_SIDE check below runs;
+    # both become ValueError, which app.py reports to the user instead of retrying
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', Image.DecompressionBombWarning)
+        try:
+            image = Image.open(io.BytesIO(photo))
+        except (Image.DecompressionBombWarning, Image.DecompressionBombError) as error:
+            raise ValueError(f'Photo is too large: {error}') from error
     if max(image.size) > MAX_SIDE:
         raise ValueError(f'Photo is too large: {image.size}')
     image = image.convert('RGB')
