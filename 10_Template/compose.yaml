@@ -1,0 +1,96 @@
+# Profiles:
+#   all            - everything: infrastructure, migrations, worker, bot
+#   without_bot    - everything except the bot (run the bot from your IDE)
+#   infrastructure - NATS and PostgreSQL with their migrations
+#
+# Usage: docker compose --profile all up --build
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./.secrets.toml:/app/.secrets.toml:ro
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      nats-migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
+    stop_grace_period: 30s
+    profiles: [all]
+
+  worker:
+    build: ./img-converter
+    restart: unless-stopped
+    environment:
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 30s
+    profiles: [without_bot, all]
+
+  # One-off: creates the users table and other schema changes (alembic upgrade head), then exits
+  db-migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    volumes:
+      - ./.secrets.toml:/app/.secrets.toml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: [infrastructure, without_bot, all]
+
+  # One-off: creates the NATS buckets and streams, then exits
+  nats-migrate:
+    build: ./nats
+    environment:
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats:
+        condition: service_healthy
+    profiles: [infrastructure, without_bot, all]
+
+  nats:
+    image: nats:2.15-alpine
+    restart: unless-stopped
+    command: ["-c", "/config/nats.conf"]
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"
+    volumes:
+      - nats-data:/data
+      - ./nats/nats.conf:/config/nats.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    profiles: [infrastructure, without_bot, all]
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      # Development credentials; they must match [default.db] in .secrets.toml
+      POSTGRES_USER: username
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: bot
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U username -d bot"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    profiles: [infrastructure, without_bot, all]
+
+volumes:
+  nats-data:
+  postgres-data:

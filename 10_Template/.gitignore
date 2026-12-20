@@ -1,10 +1,6 @@
 .env
 .secrets.toml
-venv/
 .venv/
-
-/nats/data/
-.DS_Store/
 __pycache__/
-
-/nats/data/
+.pytest_cache/
+.DS_Store

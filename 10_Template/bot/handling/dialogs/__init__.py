@@ -1,3 +1,3 @@
-from . watermark import dialog as watermark
+from .watermark import dialog as watermark
 
-__all__ = [watermark]
+__all__ = ['watermark']

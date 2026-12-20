@@ -1,68 +1,73 @@
 import io
 import uuid
-from typing import TYPE_CHECKING
 
+import structlog
+from aiogram import Bot
 from aiogram.enums import ContentType
 from aiogram.types import Message
-from aiogram_dialog import Dialog, DialogManager, Window
-from aiogram_dialog.widgets.input import MessageInput, TextInput
+from aiogram_dialog import Dialog, DialogManager, ShowMode, Window
+from aiogram_dialog.widgets.input import ManagedTextInput, MessageInput, TextInput
 from aiogram_dialog.widgets.kbd import Next
-from aiogram_dialog.widgets.text import Format
+from faststream.nats import NatsBroker
 from fluentogram import TranslatorRunner
-from nats.js import JetStreamContext
-from structlog import get_logger
 
 from bot.handling.states import Watermark
-from bot.payload.convert_task import Task
+from bot.handling.widgets import I18nFormat
+from bot.payload import IMAGES_BUCKET, STREAM, TASKS_SUBJECT, WatermarkTask
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
+
+MAX_WATERMARK_LENGTH = 50
 
 
-async def getter(dialog_manager: DialogManager, i18n: TranslatorRunner, **kwargs):
-    await logger.debug('main page getter called')
-    return {
-        'enter_image': i18n.enter_image(),
-        'enter_watermark': i18n.enter_watermark(),
-    }
+def watermark_check(text: str) -> str:
+    text = text.strip()
+    if not 0 < len(text) <= MAX_WATERMARK_LENGTH:
+        raise ValueError(f'Watermark must be 1..{MAX_WATERMARK_LENGTH} characters')
+    return text
 
-async def document_handler(
-        message: Message,
-        message_input: MessageInput,
-        manager: DialogManager,
-):
-    nc = manager.middleware_data["nc"]
-    js: JetStreamContext = nc.jetstream()
-    tasks = await js.key_value("watermarker-tasks")
-    watermark = manager.find("watermark").get_value()
-    while True:
-        try:
-            photo_uuid = uuid.uuid4()
-            task = Task(chat_id=message.chat.id, img_uuid=photo_uuid, img_format="JPEG", watermark=watermark)
-            await tasks.create(str(photo_uuid), task.model_dump_json().encode())
-            break
-        finally:
-            pass
-    obj = await js.object_store("watermarker-images")
-    photo_io = io.BytesIO()
-    photo_id = message.photo.pop().file_id
-    await message.bot.download(photo_id, destination=photo_io)
-    await obj.put("in-" + str(photo_uuid), photo_io.getvalue())
-    print(manager.dialog_data)
-    i18n = manager.middleware_data.get("i18n")
-    await message.answer(i18n.in_progress())
-    await manager.done()
+
+async def watermark_error(
+    message: Message, widget: ManagedTextInput, manager: DialogManager, error: ValueError,
+) -> None:
+    i18n: TranslatorRunner = manager.middleware_data['i18n']
+    await message.answer(i18n.watermark.too.long(max_length=MAX_WATERMARK_LENGTH))
+
+
+async def photo_handler(message: Message, widget: MessageInput, manager: DialogManager) -> None:
+    broker: NatsBroker = manager.middleware_data['broker']
+    bot: Bot = manager.middleware_data['bot']
+    i18n: TranslatorRunner = manager.middleware_data['i18n']
+
+    task_id = uuid.uuid4()
+    task = WatermarkTask(
+        task_id=task_id,
+        chat_id=message.chat.id,
+        watermark=manager.find('watermark').get_value(),
+        image_key=f'in-{task_id}',
+    )
+
+    # The photo goes to the object store first, the task second: the worker never sees a task without a photo
+    photo = io.BytesIO()
+    await bot.download(message.photo[-1], destination=photo)  # [-1] is the largest size
+    images = await broker.object_storage(IMAGES_BUCKET, declare=False)
+    await images.put(task.image_key, photo.getvalue())
+    await broker.publish(task, TASKS_SUBJECT, stream=STREAM)
+    logger.info('Watermark task sent', task_id=str(task.task_id))
+
+    await message.answer(i18n.photo.accepted())
+    await manager.done(show_mode=ShowMode.NO_UPDATE)
+
 
 dialog = Dialog(
     Window(
-        Format('{enter_watermark}'),
-        TextInput(id="watermark", on_success=Next()),
+        I18nFormat('enter-watermark'),
+        TextInput(id='watermark', type_factory=watermark_check, on_success=Next(), on_error=watermark_error),
         state=Watermark.enter_text,
-        getter=getter,
     ),
     Window(
-        Format('{enter_image}'),
-        MessageInput(document_handler, content_types=[ContentType.PHOTO]),
+        I18nFormat('enter-image'),
+        MessageInput(photo_handler, content_types=[ContentType.PHOTO]),
         state=Watermark.enter_photo,
-        getter=getter,
-    )
+    ),
 )

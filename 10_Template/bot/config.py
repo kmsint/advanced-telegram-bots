@@ -1,17 +1,16 @@
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, ConfigDict, SecretStr
 
 
-class FSM(BaseModel):
-    data_bucket: str
+class FSMConfig(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
     states_bucket: str
-
-    class Config:
-        extras = 'allow'
+    data_bucket: str
 
 
 class BotConfig(BaseModel):
-    token: SecretStr
-    fsm: FSM
+    model_config = ConfigDict(extra='forbid')
 
-    class Config:
-        extras = 'allow'
+    token: SecretStr
+    api_server: str = ''
+    fsm: FSMConfig

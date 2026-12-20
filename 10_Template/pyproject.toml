@@ -1,33 +1,34 @@
-[tool.poetry]
-name = "aiogram-gdk-course"
-version = "0.1.0"
-description = ""
-authors = [""]
+[project]
+name = "watermark-bot"
+version = "0.2.0"
+description = "Course template: a Telegram bot that puts a watermark on photos via a worker over NATS"
 license = "MIT"
-readme = "README.md"
-packages = [{include = "aiogram_template"}]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aiogram==3.34.0",
+    "aiogram-dialog==2.6.0",
+    "alembic==1.20.1",
+    "asyncpg==0.32.0",
+    "dynaconf==3.3.5",
+    "faststream[nats]==0.7.9",
+    "fluentogram==1.2.1",
+    "nats-py==2.17.0",
+    "orjson==3.13.0",
+    "pydantic==2.14.4",
+    "sqlalchemy[asyncio]==2.1.10",
+    "structlog==26.1.0",
+]
 
-[tool.poetry.dependencies]
-python = "^3.10"
-dynaconf = "^3.2.1"
-fluentogram = "^1.1.6"
-pathvalidate = "^3.1.0"
-greenlet = "^3.0.3"
-alembic = "^1.11.1"
-aiogram = "^3.4.1"
-structlog = "^24.1.0"
-ujson = "^5.9.0"
-nats-py = "^2.7.0"
-aiogram-dialog = "2.2.0a3"
-asyncpg = "^0.29.0"
-sqlalchemy = "^2.0.27"
-pyrate-limiter = "^3.2.1"
-pyinstrument = "^4.6.2"
-orjson = "^3.9.15"
-rich = "^13.7.0"
-faststream = "^0.5.28"
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+]
 
+[tool.uv]
+package = false
 
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["bot/tests"]

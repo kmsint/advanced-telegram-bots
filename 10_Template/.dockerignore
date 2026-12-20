@@ -1,0 +1,10 @@
+# Secrets are mounted at run time, never baked into the image
+.secrets.toml
+.env
+# Other services and local state
+img-converter/
+nats/
+.venv/
+**/__pycache__/
+.pytest_cache/
+.git/

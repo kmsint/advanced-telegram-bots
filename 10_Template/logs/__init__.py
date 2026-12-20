@@ -1,6 +1,4 @@
-from typing import List
-
-from .config import Config
+from .config import LoggingConfig, LogsRenderer
 from .startup import startup
 
-__all__: List[str] = ['Config', 'startup']
+__all__ = ['LoggingConfig', 'LogsRenderer', 'startup']

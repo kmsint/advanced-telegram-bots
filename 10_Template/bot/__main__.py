@@ -1,69 +1,51 @@
-import asyncio
-from typing import Awaitable, Callable
-
-import nats
-import orjson
 import structlog
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
-from fluentogram import TranslatorHub
-from nats.js.kv import KeyValue
+from aiogram.client.telegram import TelegramAPIServer
+from faststream.nats import NatsBroker
 
-from I18N import i18n_factory
 from bot.config import BotConfig
 from bot.handling import schema
 from bot.nats_storage import NATSFSMStorage
-from bot.send_done_photos import run
+from bot.watermark_results import create_results_router
+from database import create_session_maker
+from I18N import i18n_factory
+
+logger = structlog.get_logger(__name__)
 
 
 def bot_factory(config: BotConfig) -> Bot:
-    return Bot(
-        config.token.get_secret_value(),
-        session=AiohttpSession(
-            json_dumps=lambda data: orjson.dumps(data).decode(),
-            json_loads=orjson.loads,
-        ),
-    )
+    session = None
+    if config.api_server:  # a local Bot API server instead of api.telegram.org
+        session = AiohttpSession(api=TelegramAPIServer.from_base(config.api_server))
+    return Bot(config.token.get_secret_value(), session=session)
 
 
-async def dispatcher_factory(kv_states: KeyValue, kv_data: KeyValue) -> Dispatcher:
-    return Dispatcher(
-        storage=NATSFSMStorage(
-            kv_states, kv_data, serializer=orjson.dumps, deserializer=orjson.loads
-        )
-    )
+async def main(config) -> None:
+    session_maker = create_session_maker(config.db)
+    translator_hub = i18n_factory()
+    bot = bot_factory(config.bot)
 
-async def main(
-    config: BotConfig,
-    nats_address: str,
-    session_maker,
-    _bot_factory: Callable[[BotConfig], Bot] = bot_factory,
-    _dispatcher_factory: Callable[[KeyValue, KeyValue], Awaitable[Dispatcher]] = dispatcher_factory,
-    _i18n_factory: Callable[[], TranslatorHub] = i18n_factory,
-) -> None:
-    logger = structlog.get_logger(__name__)
-
-    nc = await nats.connect(nats_address)
-    js = nc.jetstream()
-    await logger.debug('NATS connection established')
-
-    bot = _bot_factory(config)
-    kv_states = await js.key_value(config.fsm.states_bucket)
-    kv_data = await js.key_value(config.fsm.data_bucket)
-    await logger.debug('Bot and KV FSM buckets initialized')
-
-    dp = await schema.assemble(_dispatcher_factory(kv_states, kv_data))
-    
-    bot_representation = await bot.me()
-    await logger.info(f'Bot {bot_representation.first_name} is ready to serve requests')
+    broker = NatsBroker(config.nats.address)
+    broker.include_router(create_results_router(bot, translator_hub, session_maker))
+    await broker.start()
     try:
-        await asyncio.gather(dp.start_polling(
-                                bot,
-                                _translator_hub=_i18n_factory(),
-                                nc=nc,
-                                _db_session_maker=session_maker,
-                            ),
-                            run(bot, nats_address)
+        # The buckets are created by nats-migrate; the bot only opens them
+        storage = NATSFSMStorage(
+            kv_states=await broker.key_value(config.bot.fsm.states_bucket, declare=False),
+            kv_data=await broker.key_value(config.bot.fsm.data_bucket, declare=False),
+        )
+        dp = schema.assemble(Dispatcher(storage=storage))
+        me = await bot.me()
+        logger.info('Bot is starting', username=me.username)
+        # start_polling stops on SIGINT/SIGTERM (Ctrl+C, docker stop) and returns here
+        await dp.start_polling(
+            bot,
+            _translator_hub=translator_hub,
+            _db_session_maker=session_maker,
+            broker=broker,
         )
     finally:
-        await nc.close()
+        await broker.stop()
+        await bot.session.close()
+        logger.info('Bot stopped')

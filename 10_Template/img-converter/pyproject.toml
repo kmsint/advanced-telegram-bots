@@ -1,18 +1,24 @@
-[tool.poetry]
+[project]
 name = "img-converter"
-version = "0.1.0"
-description = ""
+version = "0.2.0"
+description = "Worker: takes watermark tasks from NATS, draws the text on the photo, reports back"
 license = "MIT"
-authors = [""]
-packages = [{include = "img_converter"}]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "faststream[nats]==0.7.9",
+    "pillow==13.0.0",
+    "pydantic==2.14.4",
+]
 
-[tool.poetry.dependencies]
-python = "^3.11"
-faststream = "^0.5.25"
-pillow = "^10.4.0"
-nats-py = "^2.9.0"
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+]
 
+[tool.uv]
+package = false
 
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -1,6 +1,31 @@
-[logging]
-level = 'info'
+# Non-secret settings. Secrets (bot token, DB password) live in .secrets.toml,
+# which is never committed and never copied into the image (see .dockerignore).
+# The environment is chosen by APP_ENV: development (default) or production.
+# Any value can be overridden by an environment variable, e.g.
+# APP_CONF_LOGGING__LEVEL=debug or APP_CONF_BOT__TOKEN=...
+
+[default]
+nats.address = "nats://nats:4222"
+
+[default.bot]
+# Set to the URL of a local Bot API server if you run one, e.g. "http://telegram-bot-api:8081"
+api_server = ""
+
+[default.bot.fsm]
+states_bucket = "fsm_states_aiogram"
+data_bucket = "fsm_data_aiogram"
+
+[default.db]
+host = "postgres:5432"
+db_name = "bot"
+adapter = "asyncpg"
+
+[default.logging]
+level = "info"
 utc = true
-time_format = '%Y-%m-%dT H:%M:%S'
+time_format = "iso"
 call_site = false
-renderer = 'text'
+renderer = "text"
+
+[production.logging]
+renderer = "json"
