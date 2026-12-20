@@ -1,9 +1,11 @@
-FROM ghcr.io/withlogicco/poetry:1.7.1-python-3.12
+FROM ghcr.io/astral-sh/uv:0.14-python3.13-trixie-slim
 
 WORKDIR /app
-COPY poetry.lock pyproject.toml ./
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_DEV=1
 
-RUN poetry install --no-interaction --no-cache --no-root
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-install-project
 
-COPY .. .
-CMD ["poetry", "run", "python", "app.py"]
+COPY migration.py ./
+USER nobody
+CMD ["/app/.venv/bin/python", "migration.py"]

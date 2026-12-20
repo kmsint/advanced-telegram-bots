@@ -1,26 +1,27 @@
+import asyncio
+import os
+
 import pytest
+from faststream.nats import NatsBroker
 
-from aiogram import Dispatcher
-from aiogram.fsm.storage.memory import MemoryStorage
-
-import logs
-from bot.handling.schema import assemble
-from bot.tests.mocked_aiogram import MockedBot, MockedSession
 from config import Config, parse_config
 
-
-async def get_dp():
-    return Dispatcher(storage=MemoryStorage())
-
-
-@pytest.fixture(scope="session")
-async def dp() -> Dispatcher:
-    dispatcher = await assemble(dispatcher_factory=get_dp())
-    return dispatcher
+# The integration tests need the same NATS and PostgreSQL the bot uses, with nats-migrate
+# and `alembic upgrade head` already done; the settings come from APP_CONF_* variables.
+needs_services = pytest.mark.skipif(
+    'APP_CONF_DB__HOST' not in os.environ, reason='needs NATS and PostgreSQL (set APP_CONF_* variables)',
+)
 
 
-@pytest.fixture(scope="session")
-def bot() -> MockedBot:
-    bot = MockedBot()
-    bot.session = MockedSession()
-    return bot
+@pytest.fixture
+def config() -> Config:
+    return parse_config()
+
+
+@pytest.fixture
+async def broker(config):
+    broker = NatsBroker(config.nats.address)
+    # nats-py keeps retrying the first connection; a test should fail instead of hanging
+    await asyncio.wait_for(broker.connect(), timeout=10)
+    yield broker
+    await broker.stop()

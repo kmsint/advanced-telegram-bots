@@ -1,59 +1,53 @@
 import logging
+import sys
 
-import structlog
 import orjson
-from structlog import processors
-from structlog.processors import JSONRenderer
+import structlog
 
-from logs.config import Config, LogsRenderer
-
-
-class AsyncBindableLogger(structlog.types.BindableLogger, structlog.stdlib.AsyncBoundLogger):  # type: ignore
-    """Type fix for AsyncBoundLogger."""
+from logs.config import LoggingConfig, LogsRenderer
 
 
-def startup(config: Config) -> None:
-    pre_chain = [
+def startup(config: LoggingConfig) -> None:
+    """Route both structlog and standard logging (aiogram, faststream, sqlalchemy) to stdout in one format."""
+    shared_processors: list[structlog.typing.Processor] = [
         structlog.contextvars.merge_contextvars,
-        structlog.processors.add_log_level,
-        structlog.processors.StackInfoRenderer(),
-        structlog.dev.set_exc_info,
+        structlog.stdlib.add_logger_name,
+        structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt=config.time_format, utc=config.utc),
+        structlog.processors.StackInfoRenderer(),
     ]
-
-    handler = logging.StreamHandler()
-    handler.set_name('default')
-    handler.setLevel(config.level)
-
     if config.call_site:
-        pre_chain.append(processors.CallsiteParameterAdder())
-
-    if config.renderer == LogsRenderer.text:
-        renderer = structlog.dev.ConsoleRenderer(colors=True)
-    elif config.renderer == LogsRenderer.json:
-        renderer = JSONRenderer(
-            serializer=lambda data: orjson.dumps(data).decode()
-            # serializer=json.dumps
+        shared_processors.append(
+            structlog.processors.CallsiteParameterAdder(
+                {
+                    structlog.processors.CallsiteParameter.FILENAME,
+                    structlog.processors.CallsiteParameter.LINENO,
+                },
+            ),
         )
+
+    if config.renderer == LogsRenderer.json:
+        renderer: structlog.typing.Processor = structlog.processors.JSONRenderer(
+            serializer=lambda data, **_: orjson.dumps(data, default=str).decode(),
+        )
+        shared_processors.append(structlog.processors.format_exc_info)
     else:
-        raise ValueError('Logging: Unknown renderer set')
+        renderer = structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())
 
-    formatter = structlog.stdlib.ProcessorFormatter(
-        processors=[
-            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            renderer,
-        ],
-        foreign_pre_chain=pre_chain,  # type: ignore
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(
+        structlog.stdlib.ProcessorFormatter(
+            foreign_pre_chain=shared_processors,
+            processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
+        ),
     )
-    handler.setFormatter(formatter)
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(config.level.upper())
 
-    logging.basicConfig(handlers=(handler,), level=config.level)
     structlog.configure(
-        processors=[
-            *pre_chain,  # type: ignore
-            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
-        ],
+        processors=[*shared_processors, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         logger_factory=structlog.stdlib.LoggerFactory(),
-        wrapper_class=AsyncBindableLogger,
+        wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )

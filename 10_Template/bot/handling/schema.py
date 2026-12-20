@@ -1,37 +1,22 @@
-from typing import Awaitable
-
-import structlog
-from aiogram import Dispatcher
-from aiogram_dialog import setup_dialogs, StartMode
+from aiogram import Dispatcher, F
+from aiogram.enums import ChatType
+from aiogram_dialog import setup_dialogs
 
 from bot.handling import dialogs
-from bot.handling.filters import ChatType, ChatTypeFilter
-from bot.handling.handlers import start_router
-from bot.handling.handlers import get_user_router
-
-from bot.handling.middlewares import (
-    DialogResetMiddleware,
-    TranslatorRunnerMiddleware,
-    DatabaseMiddleware,
-)
-from bot.handling.middlewares.logging import LoggingMiddleware
-from bot.handling.states import Watermark
-
-logger = structlog.getLogger('schema')
+from bot.handling.handlers import get_user_router, start_router
+from bot.handling.middlewares import DatabaseMiddleware, LoggingMiddleware, TranslatorRunnerMiddleware
 
 
-async def assemble(
-        dispatcher_factory: Awaitable[Dispatcher]
-) -> Dispatcher:
-    dp = await dispatcher_factory
+def assemble(dp: Dispatcher) -> Dispatcher:
+    """Wires routers, dialogs and middlewares into the dispatcher."""
+    # Outer middlewares run for every update before any filter, in this order
+    dp.update.outer_middleware(LoggingMiddleware())
+    dp.update.outer_middleware(TranslatorRunnerMiddleware())
+    dp.update.outer_middleware(DatabaseMiddleware())
+
+    # The bot works in private chats only
+    dp.message.filter(F.chat.type == ChatType.PRIVATE)
+
+    dp.include_routers(start_router, get_user_router, dialogs.watermark)
     setup_dialogs(dp)
-    dp.update.middleware(LoggingMiddleware())
-    t = TranslatorRunnerMiddleware()
-    dp.message.middleware(t)
-    dp.callback_query.middleware(t)
-    db = DatabaseMiddleware('_db_session_maker')
-    dp.message.middleware(db)
-    dp.update.middleware(DialogResetMiddleware(init_state=Watermark.enter_text, mode=StartMode.RESET_STACK))
-    dp.update.filter(ChatTypeFilter(ChatType.private))
-    dp.include_routers(dialogs.watermark, start_router, get_user_router)
     return dp

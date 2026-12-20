@@ -121,3 +121,39 @@ jobs:
           docker compose config --quiet
       - name: Lint the workflow example
         run: docker run --rm -v "$PWD/ci:/repo" -w /repo rhysd/actionlint:1.7.12 -color automation.yml
+
+  # 10_Template: every image builds, both migrations run through compose the way the README says,
+  # then the bot and worker tests run against that NATS and PostgreSQL.
+  template:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 10_Template
+    env:
+      APP_CONF_DB__HOST: 127.0.0.1:5432
+      APP_CONF_DB__USERNAME: username
+      APP_CONF_DB__PASSWORD: password
+      APP_CONF_BOT__TOKEN: "42:TEST"
+      APP_CONF_NATS__ADDRESS: nats://127.0.0.1:4222
+      NATS_URL: nats://127.0.0.1:4222
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2  # no floating major tag for this action
+      - name: Secrets file for compose
+        run: cp secrets.toml.example .secrets.toml
+      - name: Build every image
+        run: docker compose --profile all build
+      # `run` starts NATS and PostgreSQL, waits for their healthchecks and fails on a failed migration;
+      # `up --wait` would fail on the migrations exiting even with code 0.
+      - name: NATS migration
+        run: docker compose run --rm nats-migrate
+      - name: Database migration
+        run: docker compose run --rm db-migrate
+      - name: Bot tests (warnings are errors)
+        run: uv run --locked pytest -W error
+      - name: Worker tests (warnings are errors)
+        working-directory: 10_Template/img-converter
+        run: uv run --locked pytest -W error
+      - name: Service logs
+        if: failure()
+        run: docker compose --profile all logs

@@ -1,25 +1,28 @@
+from pathlib import Path
+
 from fluent_compiler.bundle import FluentBundle
 from fluentogram import FluentTranslator, TranslatorHub
 
-DIR_PATH = 'I18N/locales'
+LOCALES_DIR = Path(__file__).parent / 'locales'
+# The first locale of each chain is the user's; the next ones are fallbacks for missing keys
+LOCALE_CHAINS = {
+    'ru': ('ru', 'en'),
+    'en': ('en',),
+}
 
 
 def i18n_factory() -> TranslatorHub:
     return TranslatorHub(
-        {'ru': ('ru', 'en'), 'en': 'en'},
+        LOCALE_CHAINS,
         [
             FluentTranslator(
-                locale='ru',
+                locale=locale,
                 translator=FluentBundle.from_files(
-                    locale='ru', 
-                    filenames=[f'{DIR_PATH}/ru/LC_MESSAGES/txt.ftl']),
-            ),
-            FluentTranslator(
-                locale='en',
-                translator=FluentBundle.from_files(
-                    locale='en', 
-                    filenames=[f'{DIR_PATH}/en/LC_MESSAGES/txt.ftl']),
-            ),
+                    locale=locale,
+                    filenames=[str(LOCALES_DIR / locale / 'LC_MESSAGES' / 'txt.ftl')],
+                ),
+            )
+            for locale in LOCALE_CHAINS
         ],
         root_locale='en',
     )

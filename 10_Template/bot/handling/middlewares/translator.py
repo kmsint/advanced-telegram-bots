@@ -1,33 +1,21 @@
-from typing import Any, Awaitable, Callable, Dict, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from aiogram import BaseMiddleware
-from aiogram.types import TelegramObject
+from aiogram.types import TelegramObject, User
 from fluentogram import TranslatorHub
-from structlog import get_logger
 
 
 class TranslatorRunnerMiddleware(BaseMiddleware):
-    def __init__(
-        self,
-        translator_hub_alias: str = '_translator_hub',
-        translator_runner_alias: str = 'i18n',
-    ):
-        self.translator_hub_alias = translator_hub_alias
-        self.translator_runner_alias = translator_runner_alias
-        self.logger = get_logger('TranslatorRunnerMiddleware')
+    """Puts a TranslatorRunner for the user's language into handler data as `i18n`."""
 
     async def __call__(
         self,
-        event_handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
         event: TelegramObject,
-        ctx_data: Dict[str, Any],
-    ) -> None:
-        await self.logger.debug('TranslatorRunnerMiddleware begun')
-        from_user = getattr(event, 'from_user', None)
-        translator_hub: Optional[TranslatorHub] = ctx_data.get(self.translator_hub_alias)
-        if from_user is None or translator_hub is None:
-            return await event_handler(event, ctx_data)
-        lang = from_user.language_code
-        ctx_data[self.translator_runner_alias] = translator_hub.get_translator_by_locale(lang)
-        await event_handler(event, ctx_data)
-        await self.logger.debug('TranslatorRunnerMiddleware end')
+        data: dict[str, Any],
+    ) -> Any:
+        hub: TranslatorHub = data['_translator_hub']
+        user: User | None = data.get('event_from_user')
+        data['i18n'] = hub.get_translator_by_locale(user.language_code if user else None)
+        return await handler(event, data)
