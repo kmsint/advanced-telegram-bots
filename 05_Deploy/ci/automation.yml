@@ -46,5 +46,5 @@ jobs:
           # С какими тегами будет загружен образ:
           # latest и хэш коммита, из которого он собран
           tags: |
-            groosha/test-docker-push:latest
-            groosha/test-docker-push:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/test-docker-push:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/test-docker-push:${{ github.sha }}
