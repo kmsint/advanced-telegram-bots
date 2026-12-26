@@ -26,7 +26,8 @@ async def main(config) -> None:
     translator_hub = i18n_factory()
     bot = bot_factory(config.bot)
 
-    broker = NatsBroker(config.nats.address)
+    # -1: keep reconnecting until NATS is back (the default gives up after 60 attempts)
+    broker = NatsBroker(config.nats.address, max_reconnect_attempts=-1)
     broker.include_router(create_results_router(bot, translator_hub, session_maker))
     await broker.start()
     try:
