@@ -47,6 +47,8 @@ async def test_worker(js):
 
     await broker.start()
     try:
+        # With the default limit the worker stays up but never sees NATS again after a two-minute outage
+        assert broker.connection.options['max_reconnect_attempts'] == -1
         buffer = io.BytesIO()
         Image.new('RGB', (640, 480), 'white').save(buffer, format='PNG')
         result = await run_task(js, buffer.getvalue())

@@ -12,7 +12,8 @@ from watermark import put_watermark
 
 logging.basicConfig(level=logging.INFO)
 
-broker = NatsBroker(os.environ['NATS_URL'])
+# -1: keep reconnecting until NATS is back (the default gives up after 60 attempts)
+broker = NatsBroker(os.environ['NATS_URL'], max_reconnect_attempts=-1)
 app = FastStream(broker)
 
 # The stream is created by nats-migrate; the worker only uses it
