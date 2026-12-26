@@ -49,8 +49,8 @@ def upgrade() -> None:
     statement = select(License)
     rows = session.scalars(statement).all()
 
-    # Если у вас версия Python ниже 3.12, то вместо datetime.now(UTC)
-    # можно использовать datetime.utcnow()
+    # datetime.UTC появился в Python 3.11. В более старых версиях
+    # пишите datetime.now(timezone.utc): datetime.utcnow() устарел
     now = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
     # Теперь для каждой записи зададим произвольное значение
